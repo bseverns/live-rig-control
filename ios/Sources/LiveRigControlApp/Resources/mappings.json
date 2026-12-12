@@ -4874,6 +4874,1255 @@
         "minCardWidth": 120,
         "riskDisplay": true
       }
+    },
+    "heat": {
+      "label": "H.E.A.T. Operator",
+      "section": "show",
+      "order": 60,
+      "gridSize": [
+        8,
+        6
+      ],
+      "layout": {
+        "kind": "parameterBoard",
+        "minCardWidth": 160,
+        "riskDisplay": true
+      },
+      "pads": [
+        {
+          "id": "heat_cue_payday",
+          "label": "Cue Payday",
+          "row": 0,
+          "col": 0,
+          "toggle": false,
+          "risk": "high",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 65,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/video/scene/payday",
+            "args": [
+              1
+            ],
+            "onArgs": [
+              1
+            ],
+            "offArgs": [
+              0
+            ]
+          }
+        },
+        {
+          "id": "heat_cue_whips",
+          "label": "Cue Whips Chains Whistles and Yoyos",
+          "row": 0,
+          "col": 1,
+          "toggle": false,
+          "risk": "high",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 66,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/video/scene/whips_chains_whistles_yoyos",
+            "args": [
+              1
+            ],
+            "onArgs": [
+              1
+            ],
+            "offArgs": [
+              0
+            ]
+          }
+        },
+        {
+          "id": "heat_cue_yahoo",
+          "label": "Cue Yahoo Boys",
+          "row": 0,
+          "col": 2,
+          "toggle": false,
+          "risk": "high",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 67,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/video/scene/yahoo_boys",
+            "args": [
+              1
+            ],
+            "onArgs": [
+              1
+            ],
+            "offArgs": [
+              0
+            ]
+          }
+        },
+        {
+          "id": "heat_clean_camera",
+          "label": "Clean Camera",
+          "row": 0,
+          "col": 3,
+          "toggle": false,
+          "risk": "high",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 64,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/video/scene/clean_camera",
+            "args": [
+              1
+            ],
+            "onArgs": [
+              1
+            ],
+            "offArgs": [
+              0
+            ]
+          }
+        },
+        {
+          "id": "heat_manual_override",
+          "label": "Manual Override",
+          "row": 0,
+          "col": 4,
+          "toggle": true,
+          "risk": "high",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 64,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/rig/state/manual_override",
+            "args": [
+              1
+            ],
+            "onArgs": [
+              1
+            ],
+            "offArgs": [
+              0
+            ]
+          },
+          "group": {
+            "id": "heat_override",
+            "mode": "exclusive",
+            "exclusive": true
+          }
+        },
+        {
+          "id": "heat_blackout",
+          "label": "Blackout",
+          "row": 0,
+          "col": 5,
+          "toggle": true,
+          "risk": "critical",
+          "queuePolicy": "safety",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 63,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/rig/state/blackout",
+            "args": [
+              1
+            ],
+            "onArgs": [
+              1
+            ],
+            "offArgs": [
+              0
+            ]
+          }
+        },
+        {
+          "id": "heat_clip_01",
+          "label": "Clip 01",
+          "row": 1,
+          "col": 0,
+          "toggle": true,
+          "risk": "medium",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 72,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/msvp/clip/select",
+            "args": [
+              "clip_01"
+            ],
+            "onArgs": [
+              "clip_01"
+            ],
+            "offArgs": [
+              ""
+            ]
+          },
+          "group": {
+            "id": "heat_clip",
+            "mode": "exclusive",
+            "exclusive": true
+          },
+          "notes": "Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip."
+        },
+        {
+          "id": "heat_clip_02",
+          "label": "Clip 02",
+          "row": 1,
+          "col": 1,
+          "toggle": true,
+          "risk": "medium",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 73,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/msvp/clip/select",
+            "args": [
+              "clip_02"
+            ],
+            "onArgs": [
+              "clip_02"
+            ],
+            "offArgs": [
+              ""
+            ]
+          },
+          "group": {
+            "id": "heat_clip",
+            "mode": "exclusive",
+            "exclusive": true
+          },
+          "notes": "Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip."
+        },
+        {
+          "id": "heat_clip_03",
+          "label": "Clip 03",
+          "row": 1,
+          "col": 2,
+          "toggle": true,
+          "risk": "medium",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 74,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/msvp/clip/select",
+            "args": [
+              "clip_03"
+            ],
+            "onArgs": [
+              "clip_03"
+            ],
+            "offArgs": [
+              ""
+            ]
+          },
+          "group": {
+            "id": "heat_clip",
+            "mode": "exclusive",
+            "exclusive": true
+          },
+          "notes": "Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip."
+        },
+        {
+          "id": "heat_clip_04",
+          "label": "Clip 04",
+          "row": 1,
+          "col": 3,
+          "toggle": true,
+          "risk": "medium",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 75,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/msvp/clip/select",
+            "args": [
+              "clip_04"
+            ],
+            "onArgs": [
+              "clip_04"
+            ],
+            "offArgs": [
+              ""
+            ]
+          },
+          "group": {
+            "id": "heat_clip",
+            "mode": "exclusive",
+            "exclusive": true
+          },
+          "notes": "Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip."
+        },
+        {
+          "id": "heat_clip_05",
+          "label": "Clip 05",
+          "row": 1,
+          "col": 4,
+          "toggle": true,
+          "risk": "medium",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 76,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/msvp/clip/select",
+            "args": [
+              "clip_05"
+            ],
+            "onArgs": [
+              "clip_05"
+            ],
+            "offArgs": [
+              ""
+            ]
+          },
+          "group": {
+            "id": "heat_clip",
+            "mode": "exclusive",
+            "exclusive": true
+          },
+          "notes": "Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip."
+        },
+        {
+          "id": "heat_clip_06",
+          "label": "Clip 06",
+          "row": 1,
+          "col": 5,
+          "toggle": true,
+          "risk": "medium",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 77,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/msvp/clip/select",
+            "args": [
+              "clip_06"
+            ],
+            "onArgs": [
+              "clip_06"
+            ],
+            "offArgs": [
+              ""
+            ]
+          },
+          "group": {
+            "id": "heat_clip",
+            "mode": "exclusive",
+            "exclusive": true
+          },
+          "notes": "Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip."
+        },
+        {
+          "id": "heat_clip_07",
+          "label": "Clip 07",
+          "row": 1,
+          "col": 6,
+          "toggle": true,
+          "risk": "medium",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 78,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/msvp/clip/select",
+            "args": [
+              "clip_07"
+            ],
+            "onArgs": [
+              "clip_07"
+            ],
+            "offArgs": [
+              ""
+            ]
+          },
+          "group": {
+            "id": "heat_clip",
+            "mode": "exclusive",
+            "exclusive": true
+          },
+          "notes": "Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip."
+        },
+        {
+          "id": "heat_clip_08",
+          "label": "Clip 08",
+          "row": 1,
+          "col": 7,
+          "toggle": true,
+          "risk": "medium",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "note",
+            "channel": 10,
+            "note": 79,
+            "onVelocity": 127,
+            "offVelocity": 0
+          },
+          "osc": {
+            "address": "/msvp/clip/select",
+            "args": [
+              "clip_08"
+            ],
+            "onArgs": [
+              "clip_08"
+            ],
+            "offArgs": [
+              ""
+            ]
+          },
+          "group": {
+            "id": "heat_clip",
+            "mode": "exclusive",
+            "exclusive": true
+          },
+          "notes": "Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip."
+        },
+        {
+          "id": "heat_freeze",
+          "label": "Freeze",
+          "row": 2,
+          "col": 0,
+          "toggle": true,
+          "risk": "high",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 84,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/clip/freeze",
+            "args": [
+              1
+            ],
+            "onArgs": [
+              1
+            ],
+            "offArgs": [
+              0
+            ]
+          },
+          "notes": "Freeze latches the active clip frame. Off resumes playback."
+        },
+        {
+          "id": "heat_retrigger",
+          "label": "Retrigger",
+          "row": 2,
+          "col": 1,
+          "toggle": false,
+          "risk": "high",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 85,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/clip/retrigger",
+            "args": [
+              1
+            ],
+            "onArgs": [
+              1
+            ],
+            "offArgs": [
+              0
+            ]
+          },
+          "notes": "Restarts the active clip at its loop start."
+        },
+        {
+          "id": "heat_direction_reverse",
+          "label": "Reverse",
+          "row": 2,
+          "col": 2,
+          "toggle": true,
+          "risk": "medium",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 87,
+            "onValue": 0,
+            "offValue": 127
+          },
+          "osc": {
+            "address": "/msvp/clip/direction",
+            "args": [
+              -1
+            ],
+            "onArgs": [
+              -1
+            ],
+            "offArgs": [
+              1
+            ]
+          },
+          "notes": "Toggle reverse direction for the active clip."
+        },
+        {
+          "id": "heat_loop",
+          "label": "Loop",
+          "row": 2,
+          "col": 3,
+          "toggle": true,
+          "risk": "low",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 88,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/clip/loop",
+            "args": [
+              1
+            ],
+            "onArgs": [
+              1
+            ],
+            "offArgs": [
+              0
+            ]
+          },
+          "notes": "Toggle loop-region playback for the active clip."
+        },
+        {
+          "id": "heat_speed",
+          "label": "Clip Speed",
+          "row": 2,
+          "col": 4,
+          "risk": "low",
+          "queuePolicy": "latest",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 127,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 86,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/clip/speed",
+            "args": [
+              "$value01"
+            ],
+            "onArgs": [
+              "$value01"
+            ],
+            "offArgs": [
+              "$value01"
+            ]
+          },
+          "notes": "Normalized 0..1 mapped to the active clip manifest speed range."
+        },
+        {
+          "id": "heat_analysis_depth",
+          "label": "Analysis Depth",
+          "row": 2,
+          "col": 5,
+          "risk": "medium",
+          "queuePolicy": "latest",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 0,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 15,
+            "cc": 90,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/analysis/depth",
+            "args": [
+              "$value01"
+            ],
+            "onArgs": [
+              "$value01"
+            ],
+            "offArgs": [
+              "$value01"
+            ]
+          },
+          "notes": "Manual analysis depth, separate from frZone canonical CC 20/22/23/24."
+        },
+        {
+          "id": "heat_memory_reset",
+          "label": "Reset Memory",
+          "row": 2,
+          "col": 6,
+          "toggle": false,
+          "risk": "medium",
+          "queuePolicy": "ttl",
+          "queueTtlMs": 1000,
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 120,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/memory/reset",
+            "args": [
+              "all"
+            ],
+            "onArgs": [
+              "all"
+            ],
+            "offArgs": [
+              ""
+            ]
+          },
+          "notes": "Manually resets damage, residue, pressure, and recovery to zero."
+        },
+        {
+          "id": "heat_macro_density",
+          "label": "Macro Density (CC1)",
+          "row": 3,
+          "col": 0,
+          "risk": "low",
+          "queuePolicy": "never",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 0,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 1,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/macro/linesPerFrame",
+            "args": [
+              "$value01"
+            ],
+            "onArgs": [
+              "$value01"
+            ],
+            "offArgs": [
+              "$value01"
+            ]
+          },
+          "notes": "Canonical macro lane param linesPerFrame. OSC mirror is defined for downstream interop."
+        },
+        {
+          "id": "heat_macro_line_size",
+          "label": "Macro Line Size (CC2)",
+          "row": 3,
+          "col": 1,
+          "risk": "low",
+          "queuePolicy": "never",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 0,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 2,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/macro/maxLineSize",
+            "args": [
+              "$value01"
+            ],
+            "onArgs": [
+              "$value01"
+            ],
+            "offArgs": [
+              "$value01"
+            ]
+          },
+          "notes": "Canonical macro lane param maxLineSize. OSC mirror is defined for downstream interop."
+        },
+        {
+          "id": "heat_macro_opacity",
+          "label": "Macro Opacity Floor (CC3)",
+          "row": 3,
+          "col": 2,
+          "risk": "low",
+          "queuePolicy": "never",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 0,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 3,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/macro/opacityMin",
+            "args": [
+              "$value01"
+            ],
+            "onArgs": [
+              "$value01"
+            ],
+            "offArgs": [
+              "$value01"
+            ]
+          },
+          "notes": "Canonical macro lane param opacityMin. OSC mirror is defined for downstream interop."
+        },
+        {
+          "id": "heat_macro_interval",
+          "label": "Macro FX Interval (CC4)",
+          "row": 3,
+          "col": 3,
+          "risk": "low",
+          "queuePolicy": "never",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 0,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 4,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/macro/effectIntervalBeats",
+            "args": [
+              "$value01"
+            ],
+            "onArgs": [
+              "$value01"
+            ],
+            "offArgs": [
+              "$value01"
+            ]
+          },
+          "notes": "Canonical macro lane param effectIntervalBeats. OSC mirror is defined for downstream interop."
+        },
+        {
+          "id": "heat_macro_duration",
+          "label": "Macro FX Duration (CC5)",
+          "row": 3,
+          "col": 4,
+          "risk": "low",
+          "queuePolicy": "never",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 0,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 5,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/macro/effectDurationBeats",
+            "args": [
+              "$value01"
+            ],
+            "onArgs": [
+              "$value01"
+            ],
+            "offArgs": [
+              "$value01"
+            ]
+          },
+          "notes": "Canonical macro lane param effectDurationBeats. OSC mirror is defined for downstream interop."
+        },
+        {
+          "id": "heat_macro_smoothing",
+          "label": "Macro BPM Smooth (CC6)",
+          "row": 3,
+          "col": 5,
+          "risk": "low",
+          "queuePolicy": "never",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 0,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 6,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/macro/bpmSmoothing",
+            "args": [
+              "$value01"
+            ],
+            "onArgs": [
+              "$value01"
+            ],
+            "offArgs": [
+              "$value01"
+            ]
+          },
+          "notes": "Canonical macro lane param bpmSmoothing. OSC mirror is defined for downstream interop."
+        },
+        {
+          "id": "heat_macro_bias",
+          "label": "Macro FX Bias (CC7)",
+          "row": 3,
+          "col": 6,
+          "risk": "low",
+          "queuePolicy": "never",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 0,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 7,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/macro/effectBias",
+            "args": [
+              "$value01"
+            ],
+            "onArgs": [
+              "$value01"
+            ],
+            "offArgs": [
+              "$value01"
+            ]
+          },
+          "notes": "Canonical macro lane param effectBias. OSC mirror is defined for downstream interop."
+        },
+        {
+          "id": "heat_memory_damage",
+          "label": "Damage Memory (CC80)",
+          "row": 4,
+          "col": 0,
+          "risk": "medium",
+          "queuePolicy": "latest",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 0,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 80,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/memory/set",
+            "args": [
+              "damage",
+              "$value01"
+            ],
+            "onArgs": [
+              "damage",
+              "$value01"
+            ],
+            "offArgs": [
+              "damage",
+              "$value01"
+            ]
+          },
+          "notes": "Manual damage memory, bounded 0..1. Reset via Reset Memory or CC120/121."
+        },
+        {
+          "id": "heat_memory_residue",
+          "label": "Residue Memory (CC81)",
+          "row": 4,
+          "col": 1,
+          "risk": "medium",
+          "queuePolicy": "latest",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 0,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 81,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/memory/set",
+            "args": [
+              "residue",
+              "$value01"
+            ],
+            "onArgs": [
+              "residue",
+              "$value01"
+            ],
+            "offArgs": [
+              "residue",
+              "$value01"
+            ]
+          },
+          "notes": "Manual residue memory, bounded 0..1. Reset via Reset Memory or CC120/121."
+        },
+        {
+          "id": "heat_memory_pressure",
+          "label": "Pressure Memory (CC82)",
+          "row": 4,
+          "col": 2,
+          "risk": "medium",
+          "queuePolicy": "latest",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 0,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 82,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/memory/set",
+            "args": [
+              "pressure",
+              "$value01"
+            ],
+            "onArgs": [
+              "pressure",
+              "$value01"
+            ],
+            "offArgs": [
+              "pressure",
+              "$value01"
+            ]
+          },
+          "notes": "Manual pressure memory, bounded 0..1. Reset via Reset Memory or CC120/121."
+        },
+        {
+          "id": "heat_memory_recovery",
+          "label": "Recovery Memory (CC83)",
+          "row": 4,
+          "col": 3,
+          "risk": "medium",
+          "queuePolicy": "latest",
+          "ui": {
+            "type": "slider",
+            "min": 0,
+            "max": 127,
+            "step": 1,
+            "initial": 0,
+            "showValue": true
+          },
+          "midi": {
+            "type": "cc",
+            "channel": 10,
+            "cc": 83,
+            "onValue": 127,
+            "offValue": 0
+          },
+          "osc": {
+            "address": "/msvp/memory/set",
+            "args": [
+              "recovery",
+              "$value01"
+            ],
+            "onArgs": [
+              "recovery",
+              "$value01"
+            ],
+            "offArgs": [
+              "recovery",
+              "$value01"
+            ]
+          },
+          "notes": "Manual recovery memory, bounded 0..1. Reset via Reset Memory or CC120/121."
+        },
+        {
+          "id": "heat_effect_rgb_displace",
+          "label": "RGB Displace",
+          "row": 4,
+          "col": 4,
+          "risk": "high",
+          "queuePolicy": "never",
+          "toggle": false,
+          "ui": {
+            "type": "button"
+          },
+          "osc": {
+            "address": "/msvp/effect",
+            "onArgs": [
+              "rgb_displace",
+              1.0
+            ],
+            "offArgs": [
+              "none",
+              0.0
+            ]
+          },
+          "notes": "Held OSC effect gesture; release clears effect."
+        },
+        {
+          "id": "heat_effect_scanline_tear",
+          "label": "Scanline Tear",
+          "row": 4,
+          "col": 5,
+          "risk": "high",
+          "queuePolicy": "never",
+          "toggle": false,
+          "ui": {
+            "type": "button"
+          },
+          "osc": {
+            "address": "/msvp/effect",
+            "onArgs": [
+              "scanline_tear",
+              1.0
+            ],
+            "offArgs": [
+              "none",
+              0.0
+            ]
+          },
+          "notes": "Held OSC effect gesture; release clears effect."
+        },
+        {
+          "id": "heat_effect_accumulate",
+          "label": "Accumulate",
+          "row": 4,
+          "col": 6,
+          "risk": "high",
+          "queuePolicy": "never",
+          "toggle": false,
+          "ui": {
+            "type": "button"
+          },
+          "osc": {
+            "address": "/msvp/effect",
+            "onArgs": [
+              "accumulate",
+              1.0
+            ],
+            "offArgs": [
+              "none",
+              0.0
+            ]
+          },
+          "notes": "Held OSC effect gesture; release clears effect."
+        },
+        {
+          "id": "heat_effect_bit_shift",
+          "label": "Bit Shift",
+          "row": 4,
+          "col": 7,
+          "risk": "high",
+          "queuePolicy": "never",
+          "toggle": false,
+          "ui": {
+            "type": "button"
+          },
+          "osc": {
+            "address": "/msvp/effect",
+            "onArgs": [
+              "bit_shift",
+              1.0
+            ],
+            "offArgs": [
+              "none",
+              0.0
+            ]
+          },
+          "notes": "Held OSC effect gesture; release clears effect."
+        },
+        {
+          "id": "heat_effect_feedback",
+          "label": "Feedback",
+          "row": 5,
+          "col": 0,
+          "risk": "high",
+          "queuePolicy": "never",
+          "toggle": false,
+          "ui": {
+            "type": "button"
+          },
+          "osc": {
+            "address": "/msvp/effect",
+            "onArgs": [
+              "feedback",
+              1.0
+            ],
+            "offArgs": [
+              "none",
+              0.0
+            ]
+          },
+          "notes": "Held OSC effect gesture; release clears effect."
+        },
+        {
+          "id": "heat_effect_hold",
+          "label": "Hold Frame",
+          "row": 5,
+          "col": 1,
+          "risk": "high",
+          "queuePolicy": "never",
+          "toggle": false,
+          "ui": {
+            "type": "button"
+          },
+          "osc": {
+            "address": "/msvp/effect",
+            "onArgs": [
+              "hold",
+              1.0
+            ],
+            "offArgs": [
+              "hold",
+              0.0
+            ]
+          },
+          "notes": "Held OSC effect gesture; release clears effect."
+        }
+      ]
     }
   }
 }

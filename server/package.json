@@ -10,7 +10,7 @@
   "main": "osc-bridge.js",
   "scripts": {
     "start": "node osc-bridge.js",
-    "test": "node --no-warnings --test osc-queue-policy.test.js",
+    "test": "node --no-warnings --test osc-queue-policy.test.js heat-profile.test.js heat-routing.test.js heat-operator.test.js heat-feedback.test.js heat-pipeline.test.js",
     "validate-mappings": "node validate-mappings.js",
     "simulate-mapping": "node simulate-mapping.js",
     "generate-handbook": "node generate-handbook.js"

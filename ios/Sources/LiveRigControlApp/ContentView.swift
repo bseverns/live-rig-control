@@ -134,6 +134,13 @@ struct ContentView: View {
                     issues: store.profileIssues
                 )
 
+                if let warning = store.safetyStatus ?? (store.selectedProfileId == "heat" ? MappingStore.heatSafetyNotice : nil) {
+                    Text(warning)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppTheme.danger)
+                        .accessibilityLabel(warning)
+                }
+
                 if let profile = store.selectedProfile {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {

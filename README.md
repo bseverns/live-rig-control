@@ -73,6 +73,23 @@ those mappings and sends real-time signals.
   `?osc_token=...` in the page URL or `localStorage.oscBridgeToken`.
 - Bridge env examples live in [`server/.env.example`](server/.env.example).
 
+### MSVP / H.E.A.T. feedback
+
+For MSVP's `live_rig_interop.json` profile on the same host, start the bridge
+with `OSC_PORT=9010` (commands to MSVP) and `OSC_FEEDBACK_PORT=9000` (MSVP
+state input, the default). The feedback socket binds only to loopback; these
+unauthenticated UDP messages are observations, not secure proof of origin.
+If port 9000 is in use, change both the MSVP target port and
+`OSC_FEEDBACK_PORT`. Other MSVP profiles may use different ports.
+
+Each field is unknown until received and stale five seconds after its own
+last update. MSVP emits some fields only on change, so unchanged values may
+become stale even while MSVP is running; reconnecting starts unknown. Pad
+colors are local intent, not endpoint confirmation. OSC effect gestures are
+not queued; a lost release can leave an effect active, so verify output and
+clear it at MSVP if the connection drops. Hold Frame is not represented by
+the emitted effect-type field.
+
 See `docs/01_architecture.md` for an overview of how this ties back into the rig.
 
 ## MSVP validation
@@ -100,3 +117,17 @@ you want the latest authority export:
 ```bash
 python3 tools/sync_live_rig_authority.py --refresh-from-sibling
 ```
+
+### H.E.A.T. cross-repository gate
+
+The iOS SwiftPM workflow checks out `bseverns/live-rig` at `main` and runs the
+HEAT regression against a freshly generated runtime export and both web and iOS
+mappings. It requires the live-rig 1.1.0 export changes to be merged to `main`.
+To run the same gate locally, check out live-rig beside this repository, then run:
+
+```bash
+npm install --prefix ../live-rig --no-package-lock --ignore-scripts
+python3 -m unittest discover -s tools -p 'test*.py' -v
+```
+
+Ordinary `npm --prefix server test` does not require the sibling checkout.

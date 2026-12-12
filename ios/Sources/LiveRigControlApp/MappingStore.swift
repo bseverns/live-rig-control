@@ -15,6 +15,8 @@ final class MappingStore: ObservableObject {
     @Published var profileIssues: [String: [String]] = [:]
     @Published var sliderValues: [String: Int] = [:]
     @Published var isLoading: Bool = true
+    @Published private(set) var safetyStatus: String?
+    static let heatSafetyNotice = "HEAT scene, clip, blackout and effect controls disabled: transport confirmation unresolved. Use an independent safety control."
     private var overlayDeadline: TimeInterval?
 
     let midi = MidiManager()
@@ -104,12 +106,14 @@ final class MappingStore: ObservableObject {
 
     func handlePadTap(_ pad: Pad) {
         guard pad.isToggle else { return }
+        guard !blockUnverifiedHeat(pad) else { return }
         if pad.ui?.role == "patternBank" {
             handlePatternBankTap(pad)
             return
         }
         let isOn = padStates[pad.id] ?? false
-        let nextState = !isOn
+        // ponytail: clip selection persists; tapping it again reselects it.
+        let nextState = selectedProfileId == "heat" && pad.id.hasPrefix("heat_clip_") ? true : !isOn
 
         if nextState, let profile = selectedProfile {
             enforceExclusiveGroup(for: pad, in: profile)
@@ -117,28 +121,27 @@ final class MappingStore: ObservableObject {
         padStates[pad.id] = nextState
 
         logs.add("Pad \(pad.id) \(nextState ? "on" : "off")")
-        sendMidiIfNeeded(for: pad, state: nextState)
-        sendOscIfNeeded(for: pad, state: nextState)
+        sendPadOutputs(for: pad, state: nextState)
     }
 
     func handlePadPress(_ pad: Pad) {
         guard !pad.isToggle else { return }
+        guard !blockUnverifiedHeat(pad) else { return }
         let isOn = padStates[pad.id] ?? false
         if isOn { return }
         padStates[pad.id] = true
         logs.add("Pad \(pad.id) on")
-        sendMidiIfNeeded(for: pad, state: true)
-        sendOscIfNeeded(for: pad, state: true)
+        sendPadOutputs(for: pad, state: true)
     }
 
     func handlePadRelease(_ pad: Pad) {
         guard !pad.isToggle else { return }
+        guard !blockUnverifiedHeat(pad) else { return }
         let isOn = padStates[pad.id] ?? false
         if !isOn { return }
         padStates[pad.id] = false
         logs.add("Pad \(pad.id) off")
-        sendMidiIfNeeded(for: pad, state: false)
-        sendOscIfNeeded(for: pad, state: false)
+        sendPadOutputs(for: pad, state: false)
     }
 
     func sliderValue(for pad: Pad) -> Int {
@@ -262,13 +265,23 @@ final class MappingStore: ObservableObject {
         }
 
         for pad in blackoutPads {
+            if pad.id == "heat_blackout" {
+                _ = blockUnverifiedHeat(pad)
+                continue
+            }
             padStates[pad.id] = true
             sendMidiIfNeeded(for: pad, state: true)
             if canSendOsc {
                 sendOscIfNeeded(for: pad, state: true, queuePolicy: "never")
             }
         }
-        logs.add("Safe blackout executed")
+        if blackoutPads.contains(where: { $0.id == "heat_blackout" }) {
+            let warning = "Safe blackout incomplete: HEAT blackout unresolved. Use an independent safety control."
+            safetyStatus = warning
+            logs.add(warning)
+        } else {
+            logs.add("Safe blackout executed")
+        }
     }
 
     private func sendMidiIfNeeded(for pad: Pad, state: Bool) {
@@ -310,6 +323,23 @@ final class MappingStore: ObservableObject {
         }
     }
 
+    private func blockUnverifiedHeat(_ pad: Pad) -> Bool {
+        let blocked = pad.id.hasPrefix("heat_clip_") || pad.id == "heat_blackout" ||
+            pad.id.hasPrefix("heat_effect_") || pad.id.hasPrefix("heat_cue_") || pad.id == "heat_clean_camera"
+        if blocked {
+            // ponytail: fail closed until per-endpoint sends and failures are verified.
+            safetyStatus = Self.heatSafetyNotice
+            logs.add(Self.heatSafetyNotice)
+        }
+        return blocked
+    }
+
+    private func sendPadOutputs(for pad: Pad, state: Bool) {
+        let primary = pad.id.hasPrefix("heat_clip_")
+        if !primary || !oscEnabled { sendMidiIfNeeded(for: pad, state: state) }
+        if !primary || oscEnabled { sendOscIfNeeded(for: pad, state: state) }
+    }
+
     private func sendProgramChangeForPad(_ pad: Pad, program: Int) {
         guard let midiMapping = pad.midi, let channel = midiMapping.channel else { return }
         var bankMsb = midiMapping.bankMsb
@@ -347,9 +377,10 @@ final class MappingStore: ObservableObject {
             guard other.isToggle else { continue }
             guard let otherGroup = other.group, otherGroup.id == group.id else { continue }
 
+            if selectedProfileId == "heat", pad.id.hasPrefix("heat_clip_"), padStates[other.id] != true { continue }
+
             padStates[other.id] = false
-            sendMidiIfNeeded(for: other, state: false)
-            sendOscIfNeeded(for: other, state: false)
+            sendPadOutputs(for: other, state: false)
         }
     }
 

@@ -34,6 +34,31 @@ permissions:
   contents: read
 
 jobs:
+  heat-interop:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout consumer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: live-rig-control
+          persist-credentials: false
+      - name: Checkout live-rig authority
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bseverns/live-rig
+          ref: main
+          path: live-rig
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@1e60f620b9541dbe69b58c19a8a55d0a2b9c55c8 # v4.0.4
+        with:
+          node-version: 20
+      - name: Validate live-rig HEAT interop
+        working-directory: live-rig-control
+        run: |
+          npm install --prefix ../live-rig --no-package-lock --ignore-scripts
+          python3 -m unittest discover -s tools -p 'test*.py' -v
+
   build-ios:
     runs-on: macos-14
     steps:

@@ -6,6 +6,7 @@ Generated from `src/mappings.json`. Edit the mapping, then run `npm --prefix ser
 | --- | --- | --- | --- |
 | Transport | show | performanceDeck | 3 |
 | Patterns | show | performanceDeck | 1 |
+| H.E.A.T. Operator | show | parameterBoard, min card 160px | 38 |
 | Seeds | sound | parameterBoard, min card 180px | 12 |
 | Drum Pads | sound | bankedGrid, min card 120px | 47 |
 | Drum Controls | sound | parameterBoard, min card 180px | 16 |
@@ -37,6 +38,53 @@ Generated from `src/mappings.json`. Edit the mapping, then run `npm --prefix ser
 | Pad | Label | Risk | Queue | Transport | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `pattern_a` | Pattern A | medium | never | MIDI note 40 ch 1 |  |
+
+## H.E.A.T. Operator
+
+- ID: `heat`
+- Section: `show`
+- Layout: `parameterBoard, min card 160px`
+
+| Pad | Label | Risk | Queue | Transport | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `heat_cue_payday` | Cue Payday | high | ttl | MIDI note 65 ch 10<br>OSC /video/scene/payday |  |
+| `heat_cue_whips` | Cue Whips Chains Whistles and Yoyos | high | ttl | MIDI note 66 ch 10<br>OSC /video/scene/whips_chains_whistles_yoyos |  |
+| `heat_cue_yahoo` | Cue Yahoo Boys | high | ttl | MIDI note 67 ch 10<br>OSC /video/scene/yahoo_boys |  |
+| `heat_clean_camera` | Clean Camera | high | ttl | MIDI note 64 ch 10<br>OSC /video/scene/clean_camera |  |
+| `heat_manual_override` | Manual Override | high | ttl | MIDI CC 64 ch 10<br>OSC /rig/state/manual_override |  |
+| `heat_blackout` | Blackout | critical | safety | MIDI note 63 ch 10<br>OSC /rig/state/blackout |  |
+| `heat_clip_01` | Clip 01 | medium | ttl | MIDI note 72 ch 10<br>OSC /msvp/clip/select | Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip. |
+| `heat_clip_02` | Clip 02 | medium | ttl | MIDI note 73 ch 10<br>OSC /msvp/clip/select | Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip. |
+| `heat_clip_03` | Clip 03 | medium | ttl | MIDI note 74 ch 10<br>OSC /msvp/clip/select | Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip. |
+| `heat_clip_04` | Clip 04 | medium | ttl | MIDI note 75 ch 10<br>OSC /msvp/clip/select | Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip. |
+| `heat_clip_05` | Clip 05 | medium | ttl | MIDI note 76 ch 10<br>OSC /msvp/clip/select | Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip. |
+| `heat_clip_06` | Clip 06 | medium | ttl | MIDI note 77 ch 10<br>OSC /msvp/clip/select | Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip. |
+| `heat_clip_07` | Clip 07 | medium | ttl | MIDI note 78 ch 10<br>OSC /msvp/clip/select | Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip. |
+| `heat_clip_08` | Clip 08 | medium | ttl | MIDI note 79 ch 10<br>OSC /msvp/clip/select | Persistent clip selection. Off sends an empty selector so MSVP keeps the current clip. |
+| `heat_freeze` | Freeze | high | ttl | MIDI CC 84 ch 10<br>OSC /msvp/clip/freeze | Freeze latches the active clip frame. Off resumes playback. |
+| `heat_retrigger` | Retrigger | high | ttl | MIDI CC 85 ch 10<br>OSC /msvp/clip/retrigger | Restarts the active clip at its loop start. |
+| `heat_direction_reverse` | Reverse | medium | ttl | MIDI CC 87 ch 10<br>OSC /msvp/clip/direction | Toggle reverse direction for the active clip. |
+| `heat_loop` | Loop | low | ttl | MIDI CC 88 ch 10<br>OSC /msvp/clip/loop | Toggle loop-region playback for the active clip. |
+| `heat_speed` | Clip Speed | low | latest | MIDI CC 86 ch 10<br>OSC /msvp/clip/speed | Normalized 0..1 mapped to the active clip manifest speed range. |
+| `heat_analysis_depth` | Analysis Depth | medium | latest | MIDI CC 90 ch 15<br>OSC /msvp/analysis/depth | Manual analysis depth, separate from frZone canonical CC 20/22/23/24. |
+| `heat_memory_reset` | Reset Memory | medium | ttl | MIDI CC 120 ch 10<br>OSC /msvp/memory/reset | Manually resets damage, residue, pressure, and recovery to zero. |
+| `heat_macro_density` | Macro Density (CC1) | low | never | MIDI CC 1 ch 10<br>OSC /msvp/macro/linesPerFrame | Canonical macro lane param linesPerFrame. OSC mirror is defined for downstream interop. |
+| `heat_macro_line_size` | Macro Line Size (CC2) | low | never | MIDI CC 2 ch 10<br>OSC /msvp/macro/maxLineSize | Canonical macro lane param maxLineSize. OSC mirror is defined for downstream interop. |
+| `heat_macro_opacity` | Macro Opacity Floor (CC3) | low | never | MIDI CC 3 ch 10<br>OSC /msvp/macro/opacityMin | Canonical macro lane param opacityMin. OSC mirror is defined for downstream interop. |
+| `heat_macro_interval` | Macro FX Interval (CC4) | low | never | MIDI CC 4 ch 10<br>OSC /msvp/macro/effectIntervalBeats | Canonical macro lane param effectIntervalBeats. OSC mirror is defined for downstream interop. |
+| `heat_macro_duration` | Macro FX Duration (CC5) | low | never | MIDI CC 5 ch 10<br>OSC /msvp/macro/effectDurationBeats | Canonical macro lane param effectDurationBeats. OSC mirror is defined for downstream interop. |
+| `heat_macro_smoothing` | Macro BPM Smooth (CC6) | low | never | MIDI CC 6 ch 10<br>OSC /msvp/macro/bpmSmoothing | Canonical macro lane param bpmSmoothing. OSC mirror is defined for downstream interop. |
+| `heat_macro_bias` | Macro FX Bias (CC7) | low | never | MIDI CC 7 ch 10<br>OSC /msvp/macro/effectBias | Canonical macro lane param effectBias. OSC mirror is defined for downstream interop. |
+| `heat_memory_damage` | Damage Memory (CC80) | medium | latest | MIDI CC 80 ch 10<br>OSC /msvp/memory/set | Manual damage memory, bounded 0..1. Reset via Reset Memory or CC120/121. |
+| `heat_memory_residue` | Residue Memory (CC81) | medium | latest | MIDI CC 81 ch 10<br>OSC /msvp/memory/set | Manual residue memory, bounded 0..1. Reset via Reset Memory or CC120/121. |
+| `heat_memory_pressure` | Pressure Memory (CC82) | medium | latest | MIDI CC 82 ch 10<br>OSC /msvp/memory/set | Manual pressure memory, bounded 0..1. Reset via Reset Memory or CC120/121. |
+| `heat_memory_recovery` | Recovery Memory (CC83) | medium | latest | MIDI CC 83 ch 10<br>OSC /msvp/memory/set | Manual recovery memory, bounded 0..1. Reset via Reset Memory or CC120/121. |
+| `heat_effect_rgb_displace` | RGB Displace | high | never | OSC /msvp/effect | Held OSC effect gesture; release clears effect. |
+| `heat_effect_scanline_tear` | Scanline Tear | high | never | OSC /msvp/effect | Held OSC effect gesture; release clears effect. |
+| `heat_effect_accumulate` | Accumulate | high | never | OSC /msvp/effect | Held OSC effect gesture; release clears effect. |
+| `heat_effect_bit_shift` | Bit Shift | high | never | OSC /msvp/effect | Held OSC effect gesture; release clears effect. |
+| `heat_effect_feedback` | Feedback | high | never | OSC /msvp/effect | Held OSC effect gesture; release clears effect. |
+| `heat_effect_hold` | Hold Frame | high | never | OSC /msvp/effect | Held OSC effect gesture; release clears effect. |
 
 ## Seeds
 

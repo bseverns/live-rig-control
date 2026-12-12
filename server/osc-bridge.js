@@ -8,6 +8,7 @@ const WSS_PORT = Number(process.env.WSS_PORT || 9001);
 const BIND_HOST = process.env.BIND_HOST || "127.0.0.1";
 const OSC_HOST = process.env.OSC_HOST || "127.0.0.1";
 const OSC_PORT = Number(process.env.OSC_PORT || 9000);
+const OSC_FEEDBACK_PORT = Number(process.env.OSC_FEEDBACK_PORT || 9000);
 const BRIDGE_TOKEN = process.env.BRIDGE_TOKEN || "";
 const MAX_WS_PAYLOAD_BYTES = Number(process.env.MAX_WS_PAYLOAD_BYTES || 4096);
 const RATE_WINDOW_MS = Number(process.env.RATE_WINDOW_MS || 5000);
@@ -33,6 +34,7 @@ if (!Number.isInteger(WSS_PORT) || WSS_PORT <= 0) {
 if (!Number.isInteger(OSC_PORT) || OSC_PORT <= 0) {
   throw new Error(`Invalid OSC_PORT: ${process.env.OSC_PORT}`);
 }
+if (!Number.isInteger(OSC_FEEDBACK_PORT) || OSC_FEEDBACK_PORT < 1 || OSC_FEEDBACK_PORT > 65535) throw new Error("Invalid OSC_FEEDBACK_PORT");
 if (!Number.isInteger(MAX_WS_PAYLOAD_BYTES) || MAX_WS_PAYLOAD_BYTES < 512) {
   throw new Error(`Invalid MAX_WS_PAYLOAD_BYTES: ${process.env.MAX_WS_PAYLOAD_BYTES}`);
 }
@@ -86,6 +88,31 @@ const udpPort = new osc.UDPPort({
 
 udpPort.open();
 
+// ponytail: accept only the scalar fields emitted by MSVP, not arbitrary OSC.
+const feedbackTypes = {
+  clip: "string", "media/status": "string", frozen: "boolean", effect: "string",
+  "memory/damage": "unit", "memory/residue": "unit", "memory/pressure": "unit", "memory/recovery": "unit",
+  "render/width": "dimension", "render/height": "dimension", bpm: "number", beat: "integer",
+  preset: "string", effectActive: "boolean", blackout: "boolean"
+};
+const feedback = new osc.UDPPort({ localAddress: "127.0.0.1", localPort: OSC_FEEDBACK_PORT });
+feedback.on("error", error => console.error("OSC feedback unavailable:", error.message));
+feedback.on("message", message => {
+  const key = message.address?.startsWith("/msvp/state/") ? message.address.slice(12) : "";
+  const type = Object.hasOwn(feedbackTypes, key) ? feedbackTypes[key] : null;
+  const value = message.args?.[0];
+  if (!type || message.args.length !== 1) return;
+  if (type === "string" ? typeof value !== "string" || value.length > 256
+    : typeof value !== "number" || !Number.isFinite(value) ||
+      (type === "boolean" && value !== 0 && value !== 1) ||
+      (type === "unit" && (value < 0 || value > 1)) ||
+      (type === "integer" && !Number.isInteger(value)) ||
+      (type === "dimension" && (!Number.isInteger(value) || value < 1 || value > 16384))) return;
+  const payload = JSON.stringify({ type: "msvp-state", address: message.address, value });
+  for (const client of wss.clients) if (client.readyState === 1 && client.feedbackAuthorized) client.send(payload);
+});
+feedback.open();
+
 function normalizeRemoteAddress(value) {
   return typeof value === "string" ? value : "";
 }
@@ -126,6 +153,7 @@ wss.on("connection", (ws, req) => {
   }
 
   let windowStartedAt = Date.now();
+  ws.feedbackAuthorized = true;
   let messageCount = 0;
   const clientId = randomUUID();
 

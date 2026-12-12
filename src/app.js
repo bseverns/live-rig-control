@@ -4,7 +4,8 @@ import {
   disconnectOscBridge,
   sendOscMessage,
   sendOscValue,
-  subscribeOscStatus
+  subscribeOscStatus,
+  subscribeOscFeedback
 } from "./oscClient.js";
 
 const SECTION_ORDER = ["show", "sound", "video", "setup"];
@@ -47,6 +48,9 @@ let showingLogs = false;
 
 const logs = [];
 const padState = new Map();
+const heatSceneRoutes = new Map();
+let heatBlackoutRoute = null;
+const heatState = new Map();
 const padElements = new Map();
 const profileControls = new Map();
 const selectedBankByProfile = new Map();
@@ -68,6 +72,9 @@ const logsPanel = document.getElementById("logs-panel");
 const sectionBar = document.getElementById("section-bar");
 const profileBar = document.getElementById("profile-bar");
 const profileWarnings = document.getElementById("profile-warnings");
+const heatOperator = document.getElementById("heat-operator");
+const heatFeedback = document.getElementById("heat-feedback");
+const heatRoute = document.getElementById("heat-route");
 const surfaceTitle = document.getElementById("surface-title");
 const surfaceMeta = document.getElementById("surface-meta");
 const surface = document.getElementById("surface");
@@ -296,6 +303,12 @@ function bindUi() {
       addLog("OSC enabled");
       connectCurrentOsc();
     } else {
+      // Release held OSC gestures before deliberately closing their transport.
+      for (const [id, route] of heatSceneRoutes) {
+        if (route !== "osc") continue;
+        const pad = profiles.flatMap((profile) => profile.pads ?? []).find((item) => item.id === id);
+        if (pad) handleMomentaryPadRelease(pad);
+      }
       addLog("OSC disabled");
       disconnectOscBridge();
       renderStatus();
@@ -350,7 +363,7 @@ function handleSafeBlackoutClick() {
   if (safeBlackoutArmedUntil > now) {
     disarmSafeBlackout();
     safeBlackout();
-    addLog("Safe blackout executed");
+    addLog("Safe blackout requested; check delivery logs");
     return;
   }
 
@@ -404,6 +417,7 @@ function renderAll() {
 }
 
 function renderStatus() {
+  renderHeatStatus();
   const profile = currentProfile();
   selectedProfileNameEl.textContent = profile ? profileName(profile) : "No profile selected";
 
@@ -426,6 +440,20 @@ function renderStatus() {
   } else {
     appReadinessEl.textContent = "Set up MIDI or OSC, then select a profile.";
   }
+}
+
+function renderHeatStatus() {
+  heatOperator.classList.toggle("hidden", currentProfileId !== "heat");
+  const fields = [["clip", "Clip"], ["media/status", "Media"], ["frozen", "Frozen"], ["effect", "Effect"], ["effectActive", "Automatic effect"], ["blackout", "Blackout"], ["preset", "Preset"], ["bpm", "BPM"], ["beat", "Beat"], ["memory/damage", "Damage"], ["memory/residue", "Residue"], ["memory/pressure", "Pressure"], ["memory/recovery", "Recovery"], ["render/width", "Width"], ["render/height", "Height"]];
+  const values = fields.map(([key, label]) => {
+    const item = oscEnabled && oscStatus === "connected" ? heatState.get(`/msvp/state/${key}`) : null;
+    const age = item ? Date.now() - item.receivedAt : -1;
+    return `${label}: ${!item || age < 0 ? "unknown" : age > 5000 ? "stale" : item.value}`;
+  });
+  heatFeedback.textContent = `Endpoint state — ${values.join(" · ")}. Pad colors show local intent, not confirmed state.`;
+  heatRoute.textContent = oscEnabled
+    ? `Scene route: OSC (${oscStatus}); no automatic MIDI fallback. Bridge connection does not confirm endpoint receipt.`
+    : `Scene route: MIDI fallback (${midiOutput ? "output selected" : "no output selected"}). Enable OSC for the primary route.`;
 }
 
 function renderSections() {
@@ -717,6 +745,18 @@ function createButtonPad(pad) {
   element.addEventListener("pointerup", release);
   element.addEventListener("pointercancel", release);
   element.addEventListener("pointerleave", release);
+  element.addEventListener("lostpointercapture", release);
+  element.addEventListener("blur", release);
+  element.addEventListener("keydown", (event) => {
+    if (event.key !== " " && event.key !== "Enter") return;
+    event.preventDefault();
+    if (!event.repeat) press();
+  });
+  element.addEventListener("keyup", (event) => {
+    if (event.key !== " " && event.key !== "Enter") return;
+    event.preventDefault();
+    release();
+  });
   return element;
 }
 
@@ -850,6 +890,14 @@ function populateMidiOutputs(outputs) {
 function handleOscHostCommit() {
   const raw = oscHostInput.value.trim();
   const sanitized = sanitizeOscHost(raw);
+  if (sanitized !== oscHost && (heatBlackoutRoute === "osc" || [...heatSceneRoutes.values()].includes("osc"))) {
+    // ponytail: keep the old endpoint until its safety gestures are released.
+    oscHostInput.value = oscHost;
+    oscHostHint = "Release held OSC gestures and clear OSC blackout before changing host; endpoint state is not confirmed.";
+    addLog(oscHostHint);
+    renderConnections();
+    return;
+  }
   oscHost = sanitized;
   oscHostHint = sanitized !== raw && sanitized !== "" ? `Host normalized to ${sanitized}` : "";
   oscHostError = validateOscHost(sanitized);
@@ -1106,7 +1154,9 @@ function recordSent(id, payload) {
 
 function handleTogglePad(pad) {
   const current = getPadState(pad.id).on;
-  const nextOn = !current;
+  // ponytail: clip selection is persistent; pressing it again reselects it.
+  const nextOn = currentProfileId === "heat" && pad.id.startsWith("heat_clip_") ? true : !current;
+  if (currentProfileId === "heat" && pad.id === "heat_blackout" && !sendOutputs(pad, nextOn ? "on" : "off")) return;
   if (nextOn) {
     const profile = currentProfile();
     if (profile) {
@@ -1121,7 +1171,7 @@ function handleTogglePad(pad) {
   });
   setPadUi(pad.id, nextOn);
   addLog(`Pad ${pad.id} ${nextOn ? "on" : "off"}`);
-  sendOutputs(pad, nextOn ? "on" : "off");
+  if (currentProfileId !== "heat" || pad.id !== "heat_blackout") sendOutputs(pad, nextOn ? "on" : "off");
 }
 
 function handleMomentaryPadPress(pad) {
@@ -1138,6 +1188,8 @@ function handleMomentaryPadPress(pad) {
 
 function handleMomentaryPadRelease(pad) {
   if (!getPadState(pad.id).on) return;
+  const oscHeld = heatSceneRoutes.get(pad.id) === "osc";
+  if (oscHeld && !sendOutputs(pad, "off")) return;
   setPadState(pad.id, {
     on: false,
     lastSent: getPadState(pad.id).lastSent,
@@ -1145,7 +1197,7 @@ function handleMomentaryPadRelease(pad) {
   });
   setPadUi(pad.id, false);
   addLog(`Pad ${pad.id} off`);
-  sendOutputs(pad, "off");
+  if (!oscHeld) sendOutputs(pad, "off");
 }
 
 function handlePatternBankClick(pad) {
@@ -1166,6 +1218,7 @@ function enforceExclusiveGroup(pad, profile) {
     const otherGroup = getGroupInfo(other);
     if (!otherGroup || otherGroup.id !== group.id) return;
     if (!isTogglePad(other)) return;
+    if (currentProfileId === "heat" && pad.id.startsWith("heat_clip_") && !getPadState(other.id).on) return;
 
     setPadState(other.id, {
       on: false,
@@ -1368,7 +1421,19 @@ function sendProgramValue(pad, value) {
 }
 
 function sendOutputs(pad, state, { suppressOsc = false, oscQueuePolicy = null } = {}) {
-  if (pad.midi) {
+  // ponytail: pin held gestures and blackout to their initial route.
+  const heatScene = (currentProfileId === "heat" || heatSceneRoutes.has(pad.id)) && pad.osc?.address?.startsWith("/video/scene/");
+  const heatEffect = pad.id.startsWith("heat_effect_");
+  const heatHeld = heatScene || heatEffect;
+  const heatBlackout = pad.id === "heat_blackout";
+  const heatPrimary = heatHeld || pad.id.startsWith("heat_clip_") || heatBlackout;
+  const route = heatHeld ? (heatSceneRoutes.get(pad.id) ?? (oscEnabled ? "osc" : (heatScene ? "midi" : null)))
+    : heatBlackout ? (heatBlackoutRoute ?? (oscEnabled ? "osc" : "midi"))
+    : heatPrimary ? (oscEnabled ? "osc" : "midi") : null;
+  let sent = false;
+  if (heatHeld && state === "on" && route) heatSceneRoutes.set(pad.id, route);
+  if (pad.midi && route !== "osc" && midiOutput) {
+    sent = true;
     if (pad.midi.type === "note") {
       const override = getProfileVelocityOverride(currentProfileId, pad.id);
       const velocity = Number.isFinite(override)
@@ -1398,11 +1463,19 @@ function sendOutputs(pad, state, { suppressOsc = false, oscQueuePolicy = null } 
     }
   }
 
-  if (!suppressOsc && oscEnabled && pad.osc) {
-    sendOscMessage(oscQueuePolicy ? { ...pad, queuePolicy: oscQueuePolicy } : pad, state);
-    addLog(`OSC ${pad.osc.address} ${state}`);
-    recordSent(pad.id, { osc: { address: pad.osc.address, state } });
+  if (!suppressOsc && (route === "osc" || (!heatPrimary && oscEnabled)) && pad.osc) {
+    const policy = heatHeld ? "never" : oscQueuePolicy;
+    if ((!heatBlackout || oscEnabled) && sendOscMessage(policy ? { ...pad, queuePolicy: policy } : pad, state)) {
+      sent = true;
+      addLog(`OSC ${pad.osc.address} ${state}`);
+      recordSent(pad.id, { osc: { address: pad.osc.address, state } });
+    } else {
+      addLog(`OSC ${pad.osc.address} ${state} not delivered`);
+    }
   }
+  if (heatHeld && state === "off" && (sent || route !== "osc")) heatSceneRoutes.delete(pad.id);
+  if (heatBlackout && sent) heatBlackoutRoute = state === "on" ? route : null;
+  return sent;
 }
 
 function dumpState() {
@@ -1445,13 +1518,15 @@ function safeBlackout() {
   });
 
   blackoutPads.forEach((pad) => {
+    // A MIDI blackout note is a toggle, so don't press it again while latched.
+    if (pad.id === "heat_blackout" && heatBlackoutRoute === "midi" && getPadState(pad.id).on) return;
+    if (!sendOutputs(pad, "on", { suppressOsc: !canSendOsc, oscQueuePolicy: "never" })) return;
     setPadState(pad.id, {
       on: true,
       lastSent: getPadState(pad.id).lastSent,
       updatedAt: new Date().toISOString()
     });
     setPadUi(pad.id, true);
-    sendOutputs(pad, "on", { suppressOsc: !canSendOsc, oscQueuePolicy: "never" });
   });
 }
 
@@ -1489,11 +1564,18 @@ async function main() {
 
     subscribeOscStatus(({ status, detail = "", queuedCount = 0 }) => {
       oscStatus = status;
+      if (status !== "connected") heatState.clear();
       oscStatusDetail = detail;
       oscQueuedCount = queuedCount;
       renderStatus();
       renderConnections();
     });
+
+    subscribeOscFeedback(({ address, value }) => {
+      heatState.set(address, { value, receivedAt: Date.now() });
+      renderHeatStatus();
+    });
+    window.setInterval(renderHeatStatus, 1000);
 
     try {
       midiAccess = await initMIDI(populateMidiOutputs);

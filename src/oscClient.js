@@ -7,6 +7,7 @@ let reconnectTimer = null;
 let manualDisconnect = false;
 const pendingMessages = [];
 const statusListeners = new Set();
+const feedbackListeners = new Set();
 const maxPendingMessages = 200;
 const reconnectDelayMs = 1000;
 
@@ -129,14 +130,24 @@ function sendPayload(payload, options = {}) {
     scheduleReconnect();
     return false;
   }
-  socket.send(JSON.stringify(payload));
-  return true;
+  try {
+    socket.send(JSON.stringify(payload));
+    return true;
+  } catch (error) {
+    notifyStatus(oscStatus, `OSC send failed: ${error.message}`);
+    return false;
+  }
 }
 
 export function subscribeOscStatus(listener) {
   statusListeners.add(listener);
   listener({ status: oscStatus, detail: "", url: socketUrl, queuedCount: pendingMessages.length });
   return () => statusListeners.delete(listener);
+}
+
+export function subscribeOscFeedback(listener) {
+  feedbackListeners.add(listener);
+  return () => feedbackListeners.delete(listener);
 }
 
 export function connectOscBridge(url) {
@@ -161,6 +172,16 @@ export function connectOscBridge(url) {
     if (socket !== activeSocket) return;
     notifyStatus("connected");
     flushPending();
+  };
+
+  socket.onmessage = event => {
+    if (socket !== activeSocket) return;
+    try {
+      const message = JSON.parse(event.data);
+      if (message.type === "msvp-state" && typeof message.address === "string" && message.address.startsWith("/msvp/state/") && (typeof message.value === "string" || (typeof message.value === "number" && Number.isFinite(message.value)))) {
+        for (const listener of feedbackListeners) listener(message);
+      }
+    } catch { /* Ignore malformed bridge messages. */ }
   };
 
   socket.onclose = (event) => {
