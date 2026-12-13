@@ -11,3 +11,8 @@ swiftc -parse-as-library Tests/MappingStoreRouting/main.swift \
   Sources/LiveRigControlApp/LogStore.swift Sources/LiveRigControlApp/OscHostStorage.swift \
   -o "$app/MacOS/HeatRouting"
 "$app/MacOS/HeatRouting"
+swiftc -parse-as-library Tests/MappingStoreRouting/ProductionMidi.swift \
+  Sources/LiveRigControlApp/MappingStore.swift Sources/LiveRigControlApp/Models.swift \
+  Sources/LiveRigControlApp/MidiManager.swift Sources/LiveRigControlApp/LogStore.swift \
+  Sources/LiveRigControlApp/OscHostStorage.swift -o "$app/MacOS/ProductionMidi"
+"$app/MacOS/ProductionMidi"

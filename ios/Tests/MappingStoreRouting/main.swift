@@ -7,15 +7,17 @@ protocol ObservableObject {}
     init(wrappedValue: Value) { self.wrappedValue = wrappedValue }
 }
 @MainActor final class MidiManager {
+    enum SendResult: Equatable { case accepted, unavailable, failed(Int32) }
     var onEvent: ((String) -> Void)?
     var events: [String] = []
     var selectedOutputId = "A"
+    var lockedOutputId: String?
     var routeAvailable = true
     func setup() {}
-    func sendNote(channel: Int, note: Int, onVelocity: Int, offVelocity: Int, isOn: Bool) { events.append("note:\(note):\(isOn)") }
-    func sendCC(channel: Int, cc: Int, value: Int) { events.append("cc:\(cc):\(value)") }
-    func sendProgramChange(channel: Int, program: Int, bankMsb: Int?, bankLsb: Int?) {}
-    func sendRealtime(_ message: String) {}
+    func sendNote(channel: Int, note: Int, onVelocity: Int, offVelocity: Int, isOn: Bool) -> SendResult { events.append("note:\(note):\(isOn)"); return .accepted }
+    func sendCC(channel: Int, cc: Int, value: Int) -> SendResult { events.append("cc:\(cc):\(value)"); return .accepted }
+    func sendProgramChange(channel: Int, program: Int, bankMsb: Int?, bankLsb: Int?) -> SendResult { .accepted }
+    func sendRealtime(_ message: String) -> SendResult { .accepted }
 }
 @MainActor final class OscClient {
     enum ConnectionState { case disconnected, connected }
@@ -59,13 +61,20 @@ protocol ObservableObject {}
         store.handlePadRelease(effect)
         precondition(store.padStates[clip.id] == true && store.padStates[blackout.id] == true && store.padStates[effect.id] == true, "unresolved state must not be cleared")
         precondition(store.osc.events.isEmpty && store.midi.events.isEmpty, "blocked release must not switch route")
+        let alias = store.profiles.first { $0.id == "msvp" }!.pads.first { $0.id == "vid_state_blackout" }!
+        store.oscEnabled = true
+        store.handlePadTap(alias)
+        precondition(!store.osc.events.contains("vid_state_blackout:on") && store.padStates[alias.id] != true, "HEAT context must block the shared OSC alias")
         store.safeBlackout()
+        precondition(!store.osc.events.contains("vid_state_blackout:on"), "safe blackout must not bypass HEAT block via OSC alias")
         precondition(!store.midi.events.contains("note:63:true") && !store.osc.events.contains("heat_blackout:on"), "safe blackout must not send unverified HEAT route")
         precondition(store.logs.entries.contains { $0.message.contains("HEAT") && $0.message.contains("unresolved") }, "operator must receive unresolved status")
         precondition(!store.logs.entries.contains { $0.message == "Safe blackout executed" }, "partial blackout must not claim success")
         precondition(store.safetyStatus?.contains("incomplete") == true, "incomplete blackout must be visible")
         store.selectProfile("msvp")
         store.oscEnabled = true
+        store.handlePadTap(alias)
+        precondition(!store.osc.events.contains("vid_state_blackout:on") && store.padStates[alias.id] != true, "MSVP alias reaches the same unresolved blackout endpoint")
         let otherScene = store.selectedProfile!.pads.first { $0.id == "vid_scene_intro" }!
         store.handlePadTap(otherScene)
         precondition(store.osc.events.contains("vid_scene_intro:on"), "unrelated profile must still route")

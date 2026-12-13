@@ -88,6 +88,13 @@ jobs:
           npm --prefix server run generate-handbook
           git diff --exit-code -- docs/operator-handbook.md
 
+      - name: Test Swift transport and HEAT safety
+        working-directory: ios
+        run: |
+          sh Tests/MidiTransport/run.sh
+          sh Tests/OscTransport/run.sh
+          sh Tests/MappingStoreRouting/run.sh
+
       - name: Test Swift mapping validator
         working-directory: ios
         run: swift test --enable-swift-testing --filter MappingValidatorTests

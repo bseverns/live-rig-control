@@ -134,7 +134,17 @@ struct ContentView: View {
                     issues: store.profileIssues
                 )
 
-                if let warning = store.safetyStatus ?? (store.selectedProfileId == "heat" ? MappingStore.heatSafetyNotice : nil) {
+                if store.selectedProfileId == "heat" && store.safetyStatus != MappingStore.heatSafetyNotice {
+                    Text(MappingStore.heatSafetyNotice)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppTheme.danger)
+                }
+                if !store.abandonedMidiPads.isEmpty {
+                    Text("MIDI release not sent by abandon; external device may remain active. Verify independently. Disabled until app restart: \(store.abandonedMidiPads.sorted().joined(separator: ", ")).")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppTheme.danger)
+                }
+                if let warning = store.safetyStatus {
                     Text(warning)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(AppTheme.danger)
@@ -725,6 +735,7 @@ struct ConnectionBarView: View {
     @ObservedObject var midi: MidiManager
     @ObservedObject var osc: OscClient
     @State private var showingScanner = false
+    @State private var confirmingMidiAbandon = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -738,19 +749,34 @@ struct ConnectionBarView: View {
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.mutedText)
                     Picker("MIDI Output", selection: $midi.selectedOutputId) {
-                        if midi.outputs.isEmpty {
+                        if midi.isVirtualSourceActive || midi.selectedOutputId == MidiManager.virtualOutputId {
+                            Text(midi.isVirtualSourceActive ? "Virtual source: \(midi.virtualSourceName)" : "Virtual source unavailable")
+                                .tag(MidiManager.virtualOutputId)
+                        }
+                        if !midi.selectedOutputId.isEmpty && midi.selectedOutputId != MidiManager.virtualOutputId &&
+                            !midi.outputs.contains(where: { $0.id == midi.selectedOutputId }) {
+                            Text("Selected MIDI output unavailable")
+                                .tag(midi.selectedOutputId)
+                        }
+                        if midi.outputs.isEmpty && !midi.isVirtualSourceActive {
                             Text("No MIDI outputs")
                                 .tag("")
-                        } else {
-                            ForEach(midi.outputs) { output in
-                                Text(output.name)
-                                    .tag(output.id)
-                            }
+                        }
+                        ForEach(midi.outputs) { output in
+                            Text(output.name)
+                                .tag(output.id)
                         }
                     }
                     .pickerStyle(.menu)
                     .tint(AppTheme.primaryText)
-                    .disabled(midi.outputs.isEmpty)
+                    .disabled(midi.lockedOutputId != nil || (midi.outputs.isEmpty && !midi.isVirtualSourceActive))
+                    if midi.lockedOutputId != nil {
+                        Text("Release held MIDI controls before changing output.")
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.mutedText)
+                        Button("Abandon held MIDI route…") { confirmingMidiAbandon = true }
+                            .buttonStyle(MinimalButtonStyle(role: .danger))
+                    }
                 }
 
                 Button("Refresh MIDI") {
@@ -769,7 +795,11 @@ struct ConnectionBarView: View {
                         .font(.footnote)
                         .foregroundStyle(AppTheme.mutedText)
                 }
-                if let selected = midi.outputs.first(where: { $0.id == midi.selectedOutputId }) {
+                if midi.selectedOutputId == MidiManager.virtualOutputId {
+                    Text("Selected: virtual source")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.mutedText)
+                } else if let selected = midi.outputs.first(where: { $0.id == midi.selectedOutputId }) {
                     Text("Selected: \(selected.name)")
                         .font(.footnote)
                         .foregroundStyle(AppTheme.mutedText)
@@ -849,6 +879,12 @@ struct ConnectionBarView: View {
                     .font(.footnote)
             }
 
+            if osc.hasUnresolvedDelivery {
+                Text("A previous OSC send has unresolved delivery. Verify the destination state independently.")
+                    .foregroundStyle(AppTheme.danger)
+                    .font(.footnote)
+            }
+
             if osc.state == .disconnected {
                 HStack(spacing: 12) {
                     Text("OSC not connected")
@@ -890,6 +926,12 @@ struct ConnectionBarView: View {
                         .foregroundStyle(AppTheme.mutedText)
                 }
             }
+        }
+        .alert("Abandon held MIDI route?", isPresented: $confirmingMidiAbandon) {
+            Button("Cancel", role: .cancel) {}
+            Button("Abandon and unlock", role: .destructive) { store.abandonHeldMidiControls() }
+        } message: {
+            Text("This action will NOT send a MIDI release. The external device may remain active. Verify and stop it independently. Abandoned controls stay disabled until app restart; restarting does not release the device.")
         }
         .sheet(isPresented: $showingScanner) {
             QRScannerView(

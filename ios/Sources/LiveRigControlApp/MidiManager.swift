@@ -7,20 +7,43 @@ import Foundation
 final class MidiManager: ObservableObject {
     private static let selectedOutputKey = "midi_output_id"
     private static let virtualSourceDisplayName = "LiveRigControl"
+    static let virtualOutputId = "virtual-source"
 
     @Published var outputs: [MidiOutput] = []
     @Published var isVirtualSourceActive = false
     @Published var virtualSourceName = MidiManager.virtualSourceDisplayName
+    // ponytail: one selected route stays fixed until every held control releases.
+    @Published var lockedOutputId: String? {
+        didSet {
+            if lockedOutputId == nil {
+                lockedRoute = nil
+                lockedStableId = nil
+            } else if oldValue == nil {
+                lockedRoute = unlockedRoute()
+                let matches = outputs.filter { $0.id == lockedOutputId }
+                if matches.count == 1 && matches[0].hasStableId { lockedStableId = matches[0].id }
+            }
+        }
+    }
+    private var lockedRoute: SendRoute?
+    private var lockedStableId: String?
     @Published var selectedOutputId: String = UserDefaults.standard.string(forKey: MidiManager.selectedOutputKey) ?? "" {
         didSet {
+            if let lockedOutputId, selectedOutputId != lockedOutputId {
+                selectedOutputId = lockedOutputId
+                onEvent?("MIDI output cannot change while a control is held")
+            }
             UserDefaults.standard.set(selectedOutputId, forKey: MidiManager.selectedOutputKey)
         }
     }
     var onEvent: ((String) -> Void)?
+    enum SendRoute { case destination(MIDIEndpointRef), virtualSource(MIDIEndpointRef) }
+    enum SendResult: Equatable { case accepted, unavailable, failed(OSStatus) }
+    var sendBoundary: ((SendRoute, [UInt8]) -> OSStatus)?
 
     private var client = MIDIClientRef()
     private var outPort = MIDIPortRef()
-    private var virtualSource = MIDIEndpointRef()
+    var virtualSource = MIDIEndpointRef()
     private var networkSessionObserver: NSObjectProtocol?
     private var networkContactsObserver: NSObjectProtocol?
 
@@ -76,32 +99,25 @@ final class MidiManager: ObservableObject {
         var results: [MidiOutput] = []
         let count = MIDIGetNumberOfDestinations()
         let localNetworkDestinationId = MidiManager.endpointId(
-            MIDINetworkSession.default().destinationEndpoint(),
-            fallback: ""
+            MIDINetworkSession.default().destinationEndpoint()
         )
 
         for index in 0..<count {
             let endpoint = MIDIGetDestination(index)
             let name = MidiManager.endpointName(endpoint, fallback: "Output \(index + 1)")
-            let id = MidiManager.endpointId(endpoint, fallback: "\(index)")
+            let stableId = MidiManager.endpointId(endpoint)
+            let id = stableId ?? "\(index)"
             let output = MidiOutput(
                 id: id,
                 name: name,
                 endpoint: endpoint,
-                isLocalNetworkSession: id == localNetworkDestinationId
+                isLocalNetworkSession: stableId != nil && stableId == localNetworkDestinationId,
+                hasStableId: stableId != nil
             )
             results.append(output)
         }
 
-        outputs = results
-        let currentSelection = outputs.first(where: { $0.id == selectedOutputId })
-        let preferredRemoteOutput = outputs.first(where: { $0.isLocalNetworkSession == false })
-
-        if currentSelection == nil {
-            selectedOutputId = preferredRemoteOutput?.id ?? outputs.first?.id ?? ""
-        } else if currentSelection?.isLocalNetworkSession == true, let preferredRemoteOutput {
-            selectedOutputId = preferredRemoteOutput.id
-        }
+        updateOutputs(results)
         let outputNames = outputs.map(\.name).joined(separator: ", ")
         if outputNames.isEmpty {
             onEvent?("MIDI outputs: 0")
@@ -114,7 +130,23 @@ final class MidiManager: ObservableObject {
         #endif
     }
 
-    func sendNote(channel: Int, note: Int, onVelocity: Int, offVelocity: Int, isOn: Bool) {
+    func updateOutputs(_ results: [MidiOutput]) {
+        outputs = results
+        if let lockedStableId {
+            let matches = results.filter { $0.id == lockedStableId }
+            // ponytail: rebind only a unique CoreMIDI identity, never an index fallback.
+            lockedRoute = matches.count == 1 && matches[0].hasStableId ? .destination(matches[0].endpoint) : nil
+        } else if lockedOutputId != nil, case .destination = lockedRoute {
+            // Index-based identities cannot prove a destination survived a refresh.
+            lockedRoute = nil
+        }
+        if selectedOutputId.isEmpty {
+            selectedOutputId = outputs.first(where: { !$0.isLocalNetworkSession })?.id ?? outputs.first?.id ?? (isVirtualSourceActive ? Self.virtualOutputId : "")
+        }
+    }
+
+    @discardableResult
+    func sendNote(channel: Int, note: Int, onVelocity: Int, offVelocity: Int, isOn: Bool) -> SendResult {
         let safeChannel = clampChannel(channel)
         let safeNote = clampDataByte(note)
         let rawVelocity = isOn ? onVelocity : offVelocity
@@ -124,10 +156,11 @@ final class MidiManager: ObservableObject {
         logClampIfNeeded(label: "velocity", original: rawVelocity, clamped: safeVelocity)
         let status: UInt8 = (isOn ? 0x90 : 0x80) + UInt8(safeChannel - 1)
         let bytes: [UInt8] = [status, UInt8(safeNote), UInt8(safeVelocity)]
-        sendPacket(bytes: bytes)
+        return sendPacket(bytes: bytes)
     }
 
-    func sendCC(channel: Int, cc: Int, value: Int) {
+    @discardableResult
+    func sendCC(channel: Int, cc: Int, value: Int) -> SendResult {
         let safeChannel = clampChannel(channel)
         let safeCc = clampDataByte(cc)
         let safeValue = clampDataByte(value)
@@ -136,10 +169,12 @@ final class MidiManager: ObservableObject {
         logClampIfNeeded(label: "value", original: value, clamped: safeValue)
         let status: UInt8 = 0xB0 + UInt8(safeChannel - 1)
         let bytes: [UInt8] = [status, UInt8(safeCc), UInt8(safeValue)]
-        sendPacket(bytes: bytes)
+        return sendPacket(bytes: bytes)
     }
 
-    func sendProgramChange(channel: Int, program: Int, bankMsb: Int?, bankLsb: Int?) {
+    @discardableResult
+    func sendProgramChange(channel: Int, program: Int, bankMsb: Int?, bankLsb: Int?) -> SendResult {
+        guard let route = selectedRoute() else { return .unavailable }
         let safeChannel = clampChannel(channel)
         let safeProgram = clampDataByte(program)
         logClampIfNeeded(label: "channel", original: channel, clamped: safeChannel)
@@ -148,19 +183,22 @@ final class MidiManager: ObservableObject {
             let safeMsb = clampDataByte(bankMsb)
             logClampIfNeeded(label: "bankMsb", original: bankMsb, clamped: safeMsb)
             let status: UInt8 = 0xB0 + UInt8(safeChannel - 1)
-            sendPacket(bytes: [status, 0x00, UInt8(safeMsb)])
+            let result = sendPacket(bytes: [status, 0x00, UInt8(safeMsb)], route: route)
+            guard result == .accepted else { return result }
         }
         if let bankLsb {
             let safeLsb = clampDataByte(bankLsb)
             logClampIfNeeded(label: "bankLsb", original: bankLsb, clamped: safeLsb)
             let status: UInt8 = 0xB0 + UInt8(safeChannel - 1)
-            sendPacket(bytes: [status, 0x20, UInt8(safeLsb)])
+            let result = sendPacket(bytes: [status, 0x20, UInt8(safeLsb)], route: route)
+            guard result == .accepted else { return result }
         }
         let status: UInt8 = 0xC0 + UInt8(safeChannel - 1)
-        sendPacket(bytes: [status, UInt8(safeProgram)])
+        return sendPacket(bytes: [status, UInt8(safeProgram)], route: route)
     }
 
-    func sendRealtime(_ message: String) {
+    @discardableResult
+    func sendRealtime(_ message: String) -> SendResult {
         let status: UInt8?
         switch message {
         case "start":
@@ -172,58 +210,72 @@ final class MidiManager: ObservableObject {
         default:
             status = nil
         }
-        guard let status else { return }
-        sendPacket(bytes: [status])
+        guard let status else { return .unavailable }
+        return sendPacket(bytes: [status])
     }
 
-    func sendPacket(bytes: [UInt8]) {
-        #if targetEnvironment(simulator)
-        onEvent?("MIDI send ignored in simulator")
-        #else
-        var packetList = MIDIPacketList()
-        let timeStamp = MIDITimeStamp(mach_absolute_time())
+    @discardableResult
+    func sendPacket(bytes: [UInt8]) -> SendResult {
+        guard let route = selectedRoute() else { return .unavailable }
+        return sendPacket(bytes: bytes, route: route)
+    }
 
-        bytes.withUnsafeBytes { buffer in
-            var packet = MIDIPacketListInit(&packetList)
-            packet = MIDIPacketListAdd(
-                &packetList,
-                MemoryLayout<MIDIPacketList>.size,
-                packet,
-                timeStamp,
-                buffer.count,
-                buffer.bindMemory(to: UInt8.self).baseAddress!
-            )
+    private func selectedRoute() -> SendRoute? {
+        if lockedOutputId != nil { return lockedRoute }
+        return unlockedRoute()
+    }
 
-            var publishedToVirtualSource = false
-            if virtualSource != 0 {
-                let status = MIDIReceived(virtualSource, &packetList)
-                if status != noErr {
-                    onEvent?("MIDI virtual source send failed: \(status)")
-                } else {
-                    publishedToVirtualSource = true
-                    onEvent?("MIDI published \(bytes.count) byte(s) from \(virtualSourceName)")
-                }
-            }
-
+    private func unlockedRoute() -> SendRoute? {
+        if !selectedOutputId.isEmpty && selectedOutputId != Self.virtualOutputId {
             guard let output = outputs.first(where: { $0.id == selectedOutputId }) else {
-                if publishedToVirtualSource == false {
-                    onEvent?("MIDI no output selected")
-                }
-                return
+                onEvent?("MIDI selected output unavailable")
+                return nil
             }
-            guard outPort != 0 else {
-                onEvent?("MIDI output port unavailable")
-                return
-            }
-
-            let status = MIDISend(outPort, output.endpoint, &packetList)
-            if status != noErr {
-                onEvent?("MIDI output send failed: \(status)")
-            } else {
-                onEvent?("MIDI sent \(bytes.count) byte(s) to \(output.name)")
-            }
+            return .destination(output.endpoint)
+        } else if virtualSource != 0 {
+            return .virtualSource(virtualSource)
+        } else {
+            onEvent?("MIDI no output selected")
+            return nil
         }
-        #endif
+    }
+
+    private func sendPacket(bytes: [UInt8], route: SendRoute) -> SendResult {
+        let status: OSStatus
+        if let sendBoundary {
+            status = sendBoundary(route, bytes)
+        } else {
+            #if targetEnvironment(simulator)
+            onEvent?("MIDI send ignored in simulator")
+            return .unavailable
+            #else
+            if case .destination = route, outPort == 0 {
+                onEvent?("MIDI output port unavailable")
+                return .unavailable
+            }
+            guard !bytes.isEmpty else { return .unavailable }
+            var packetList = MIDIPacketList()
+            status = bytes.withUnsafeBytes { buffer in
+                let packet = MIDIPacketListInit(&packetList)
+                let added: UnsafeMutablePointer<MIDIPacket>? = MIDIPacketListAdd(
+                    &packetList, MemoryLayout<MIDIPacketList>.size, packet,
+                    MIDITimeStamp(mach_absolute_time()), buffer.count,
+                    buffer.bindMemory(to: UInt8.self).baseAddress!
+                )
+                guard added != nil else { return OSStatus(-50) }
+                switch route {
+                case .destination(let endpoint): return MIDISend(outPort, endpoint, &packetList)
+                case .virtualSource(let endpoint): return MIDIReceived(endpoint, &packetList)
+                }
+            }
+            #endif
+        }
+        if status != noErr {
+            onEvent?("MIDI send failed: \(status)")
+            return .failed(status)
+        }
+        onEvent?("MIDI locally accepted \(bytes.count) byte(s); delivery unconfirmed")
+        return .accepted
     }
 
     deinit {
@@ -253,13 +305,11 @@ final class MidiManager: ObservableObject {
         return fallback
     }
 
-    private static func endpointId(_ endpoint: MIDIEndpointRef, fallback: String) -> String {
+    private static func endpointId(_ endpoint: MIDIEndpointRef) -> String? {
         var uniqueId: Int32 = 0
         let status = MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyUniqueID, &uniqueId)
-        if status == noErr {
-            return String(uniqueId)
-        }
-        return fallback
+        guard status == noErr, uniqueId != 0 else { return nil }
+        return String(uniqueId)
     }
 
     private func clampChannel(_ channel: Int) -> Int {
@@ -342,6 +392,7 @@ struct MidiOutput: Identifiable, Hashable {
     let name: String
     let endpoint: MIDIEndpointRef
     let isLocalNetworkSession: Bool
+    var hasStableId: Bool = false
 }
 
 private let midiNotify: MIDINotifyProc = { _, refCon in

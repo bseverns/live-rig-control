@@ -11,7 +11,9 @@ final class OscClient: ObservableObject {
 
     @Published private(set) var state: ConnectionState = .disconnected
     @Published private(set) var queuedCount: Int = 0
+    @Published private(set) var hasUnresolvedDelivery = false
     var onEvent: ((String) -> Void)?
+    var transportBoundary: ((String, Data, @escaping (Error?) -> Void) -> Void)?
 
     private enum Endpoint {
         case websocket(URL)
@@ -39,12 +41,20 @@ final class OscClient: ObservableObject {
     private var currentEndpoint: Endpoint?
     private var pendingMessages: [QueuedMessage] = []
     private let maxPendingMessages = 200
+    private var generation = 0
 
     func connect(host: String) async {
         guard let resolved = resolveEndpoint(host: host) else { return }
         if state != .disconnected, lastHost == resolved.normalizedHost {
             return
         }
+
+        if lastHost != resolved.normalizedHost {
+            pendingMessages.removeAll()
+            queuedCount = 0
+        }
+        generation += 1
+        let connectionGeneration = generation
 
         reconnectTask?.cancel()
         reconnectTask = nil
@@ -53,6 +63,12 @@ final class OscClient: ObservableObject {
         currentEndpoint = resolved.endpoint
         cleanupTransport()
         state = .connecting
+
+        if transportBoundary != nil {
+            state = .connected
+            flushPending()
+            return
+        }
 
         switch resolved.endpoint {
         case .websocket(let url):
@@ -63,7 +79,7 @@ final class OscClient: ObservableObject {
             webSocketTask?.resume()
             state = .connected
             onEvent?("OSC connected")
-            receiveLoop()
+            receiveLoop(generation: connectionGeneration)
             flushPending()
         case .udp(let endpointHost, let port, let label):
             onEvent?("OSC connecting to \(label)")
@@ -73,6 +89,7 @@ final class OscClient: ObservableObject {
                 guard let self else { return }
                 let state = newState
                 Task { @MainActor [self, state, label] in
+                    guard self.generation == connectionGeneration else { return }
                     self.handleUdpState(state, label: label)
                 }
             }
@@ -81,6 +98,7 @@ final class OscClient: ObservableObject {
     }
 
     func disconnect() {
+        generation += 1
         reconnectTask?.cancel()
         reconnectTask = nil
         allowReconnect = false
@@ -114,16 +132,18 @@ final class OscClient: ObservableObject {
         return (policy: policy, key: pad.id, ttl: ttl)
     }
 
-    private func receiveLoop() {
+    private func receiveLoop(generation: Int) {
         webSocketTask?.receive { [weak self] result in
             guard let self = self else { return }
             switch result {
             case .success:
                 Task { @MainActor in
-                    self.receiveLoop()
+                    guard self.generation == generation else { return }
+                    self.receiveLoop(generation: generation)
                 }
             case .failure:
                 Task { @MainActor in
+                    guard self.generation == generation else { return }
                     self.handleTransportFailure(message: "OSC receive failed; reconnecting")
                 }
             }
@@ -134,17 +154,42 @@ final class OscClient: ObservableObject {
         guard allowReconnect else { return }
         if reconnectTask != nil { return }
         reconnectTask = Task { [weak self] in
-            guard let self = self else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-                await self.connect(host: host)
-                if self.state == .connected { break }
-            }
+            do { try await Task.sleep(nanoseconds: 2_000_000_000) }
+            catch { return }
+            guard let self, self.allowReconnect, self.lastHost == host else { return }
             self.reconnectTask = nil
+            await self.connect(host: host)
         }
     }
 
     private func sendMessage(_ message: OutboundMessage, queueOptions: (policy: String, key: String, ttl: TimeInterval)? = nil) {
+        guard state == .connected else {
+            enqueue(message, options: queueOptions)
+            return
+        }
+        let sendGeneration = generation
+        let completion: @Sendable (Error?) -> Void = { [weak self] error in
+            guard let error else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                // ponytail: a failed completion can still mean delivery; never replay it blindly.
+                self.hasUnresolvedDelivery = true
+                self.onEvent?("OSC delivery unresolved after send error: \(error.localizedDescription)")
+                guard self.generation == sendGeneration else { return }
+                self.handleTransportFailure(message: "OSC send failed; reconnecting")
+            }
+        }
+        if let transportBoundary {
+            let data: Data
+            switch message {
+            case .udp(let payload): data = payload
+            case .websocket(.data(let payload)): data = payload
+            case .websocket(.string(let payload)): data = Data(payload.utf8)
+            @unknown default: return
+            }
+            transportBoundary(lastHost, data, completion)
+            return
+        }
         switch message {
         case .websocket(let socketMessage):
             guard state == .connected, let socket = webSocketTask else {
@@ -152,32 +197,14 @@ final class OscClient: ObservableObject {
                 return
             }
 
-            socket.send(socketMessage) { [weak self] error in
-                guard let self = self else { return }
-                if error != nil {
-                    Task { @MainActor in
-                        self.enqueue(message, options: queueOptions)
-                        self.handleTransportFailure(message: "OSC send failed; reconnecting")
-                    }
-                }
-            }
+            socket.send(socketMessage, completionHandler: completion)
         case .udp(let data):
             guard state == .connected, let connection = udpConnection else {
                 enqueue(message, options: queueOptions)
                 return
             }
 
-            connection.send(content: data, completion: .contentProcessed { [weak self] error in
-                guard let self = self else { return }
-                if let error {
-                    Task { @MainActor in
-                        self.enqueue(message, options: queueOptions)
-                        self.handleTransportFailure(
-                            message: "OSC UDP send failed: \(error.localizedDescription); reconnecting"
-                        )
-                    }
-                }
-            })
+            connection.send(content: data, completion: .contentProcessed { completion($0) })
         }
     }
 

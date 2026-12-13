@@ -17,6 +17,8 @@ final class MappingStore: ObservableObject {
     @Published var isLoading: Bool = true
     @Published private(set) var safetyStatus: String?
     static let heatSafetyNotice = "HEAT scene, clip, blackout and effect controls disabled: transport confirmation unresolved. Use an independent safety control."
+    @Published private(set) var abandonedMidiPads: Set<String> = []
+    private var heldMidiPads: Set<String> = []
     private var overlayDeadline: TimeInterval?
 
     let midi = MidiManager()
@@ -115,33 +117,50 @@ final class MappingStore: ObservableObject {
         // ponytail: clip selection persists; tapping it again reselects it.
         let nextState = selectedProfileId == "heat" && pad.id.hasPrefix("heat_clip_") ? true : !isOn
 
+        guard sendPadOutputs(for: pad, state: nextState) else { return }
         if nextState, let profile = selectedProfile {
             enforceExclusiveGroup(for: pad, in: profile)
         }
         padStates[pad.id] = nextState
-
         logs.add("Pad \(pad.id) \(nextState ? "on" : "off")")
-        sendPadOutputs(for: pad, state: nextState)
+    }
+
+    // ponytail: quarantined pads cannot send a late release to a new route.
+    func abandonHeldMidiControls() {
+        guard !heldMidiPads.isEmpty else { return }
+        abandonedMidiPads.formUnion(heldMidiPads)
+        heldMidiPads.removeAll()
+        midi.lockedOutputId = nil
+        logs.add("MIDI route abandoned: this action sent no release; external device may remain active. Verify independently.")
     }
 
     func handlePadPress(_ pad: Pad) {
-        guard !pad.isToggle else { return }
+        guard !pad.isToggle, !abandonedMidiPads.contains(pad.id) else { return }
         guard !blockUnverifiedHeat(pad) else { return }
         let isOn = padStates[pad.id] ?? false
         if isOn { return }
+        if pad.midi != nil {
+            midi.lockedOutputId = midi.selectedOutputId
+        }
+        guard sendPadOutputs(for: pad, state: true) else {
+            if heldMidiPads.isEmpty { midi.lockedOutputId = nil }
+            return
+        }
+        if pad.midi != nil { heldMidiPads.insert(pad.id) }
         padStates[pad.id] = true
         logs.add("Pad \(pad.id) on")
-        sendPadOutputs(for: pad, state: true)
     }
 
     func handlePadRelease(_ pad: Pad) {
-        guard !pad.isToggle else { return }
+        guard !pad.isToggle, !abandonedMidiPads.contains(pad.id) else { return }
         guard !blockUnverifiedHeat(pad) else { return }
         let isOn = padStates[pad.id] ?? false
         if !isOn { return }
+        guard sendPadOutputs(for: pad, state: false) else { return }
+        heldMidiPads.remove(pad.id)
+        if heldMidiPads.isEmpty { midi.lockedOutputId = nil }
         padStates[pad.id] = false
         logs.add("Pad \(pad.id) off")
-        sendPadOutputs(for: pad, state: false)
     }
 
     func sliderValue(for pad: Pad) -> Int {
@@ -256,21 +275,20 @@ final class MappingStore: ObservableObject {
             logs.add("Safe blackout OSC dropped: OSC is disabled or disconnected")
         }
 
+        var midiIncomplete = false
         for pad in overlayPads {
-            padStates[pad.id] = false
-            sendMidiIfNeeded(for: pad, state: false)
+            if blockUnverifiedHeat(pad) { continue }
+            if sendMidiIfNeeded(for: pad, state: false) { padStates[pad.id] = false }
+            else { midiIncomplete = true }
             if canSendOsc {
                 sendOscIfNeeded(for: pad, state: false, queuePolicy: "never")
             }
         }
 
         for pad in blackoutPads {
-            if pad.id == "heat_blackout" {
-                _ = blockUnverifiedHeat(pad)
-                continue
-            }
-            padStates[pad.id] = true
-            sendMidiIfNeeded(for: pad, state: true)
+            if blockUnverifiedHeat(pad) { continue }
+            if sendMidiIfNeeded(for: pad, state: true) { padStates[pad.id] = true }
+            else { midiIncomplete = true }
             if canSendOsc {
                 sendOscIfNeeded(for: pad, state: true, queuePolicy: "never")
             }
@@ -279,52 +297,59 @@ final class MappingStore: ObservableObject {
             let warning = "Safe blackout incomplete: HEAT blackout unresolved. Use an independent safety control."
             safetyStatus = warning
             logs.add(warning)
+        } else if midiIncomplete || !canSendOsc {
+            let warning = "Safe blackout incomplete: transport unavailable or send failed. Verify independently."
+            safetyStatus = warning
+            logs.add(warning)
         } else {
-            logs.add("Safe blackout executed")
+            logs.add("Safe blackout commands submitted; delivery unconfirmed")
         }
     }
 
-    private func sendMidiIfNeeded(for pad: Pad, state: Bool) {
-        guard let midiMapping = pad.midi else { return }
+    @discardableResult
+    private func sendMidiIfNeeded(for pad: Pad, state: Bool) -> Bool {
+        guard !abandonedMidiPads.contains(pad.id) else { return false }
+        guard let midiMapping = pad.midi else { return true }
+        let result: MidiManager.SendResult
         switch midiMapping.type {
         case "note":
-            guard let channel = midiMapping.channel, let note = midiMapping.note else { return }
+            guard let channel = midiMapping.channel, let note = midiMapping.note else { return midiFailure() }
             let velocityOverride = profileControlState(for: selectedProfileId).velocityOverrides[pad.id]
             let velocity = velocityOverride ?? midiMapping.onVelocity ?? profileControlState(for: selectedProfileId).velocity
-            logs.add("MIDI note \(note) ch \(channel) \(state ? "on" : "off")")
-            midi.sendNote(
-                channel: channel,
-                note: note,
-                onVelocity: velocity,
-                offVelocity: midiMapping.offVelocity ?? 0,
-                isOn: state
-            )
+            result = midi.sendNote(channel: channel, note: note, onVelocity: velocity, offVelocity: midiMapping.offVelocity ?? 0, isOn: state)
         case "cc":
-            guard let channel = midiMapping.channel, let cc = midiMapping.cc else { return }
+            guard let channel = midiMapping.channel, let cc = midiMapping.cc else { return midiFailure() }
             let value = state ? (midiMapping.onValue ?? 127) : (midiMapping.offValue ?? 0)
-            logs.add("MIDI CC \(cc) ch \(channel) = \(value)")
-            midi.sendCC(
-                channel: channel,
-                cc: cc,
-                value: value
-            )
+            result = midi.sendCC(channel: channel, cc: cc, value: value)
         case "program":
-            guard state else { return }
-            let program = midiMapping.program ?? 1
-            sendProgramChangeForPad(pad, program: program)
+            guard state else { return true }
+            return sendProgramChangeForPad(pad, program: midiMapping.program ?? 1)
         case "realtime":
-            guard state else { return }
-            if let message = midiMapping.realtime {
-                logs.add("MIDI realtime \(message)")
-                midi.sendRealtime(message)
-            }
+            guard state else { return true }
+            guard let message = midiMapping.realtime else { return midiFailure() }
+            result = midi.sendRealtime(message)
         default:
-            break
+            return midiFailure()
         }
+        return checkMidi(result)
+    }
+
+    private func midiFailure() -> Bool {
+        safetyStatus = "MIDI send failed or unavailable; state unresolved. Retry and verify the destination independently."
+        logs.add(safetyStatus!)
+        return false
+    }
+
+    private func checkMidi(_ result: MidiManager.SendResult) -> Bool {
+        guard result == .accepted else { return midiFailure() }
+        if safetyStatus == nil {
+            safetyStatus = "MIDI locally accepted; destination state unconfirmed. Verify independently."
+        }
+        return true
     }
 
     private func blockUnverifiedHeat(_ pad: Pad) -> Bool {
-        let blocked = pad.id.hasPrefix("heat_clip_") || pad.id == "heat_blackout" ||
+        let blocked = pad.osc?.address == "/rig/state/blackout" || pad.id.hasPrefix("heat_clip_") || pad.id == "heat_blackout" ||
             pad.id.hasPrefix("heat_effect_") || pad.id.hasPrefix("heat_cue_") || pad.id == "heat_clean_camera"
         if blocked {
             // ponytail: fail closed until per-endpoint sends and failures are verified.
@@ -334,14 +359,18 @@ final class MappingStore: ObservableObject {
         return blocked
     }
 
-    private func sendPadOutputs(for pad: Pad, state: Bool) {
+    @discardableResult
+    private func sendPadOutputs(for pad: Pad, state: Bool) -> Bool {
+        guard !blockUnverifiedHeat(pad) else { return false }
         let primary = pad.id.hasPrefix("heat_clip_")
-        if !primary || !oscEnabled { sendMidiIfNeeded(for: pad, state: state) }
+        if (!primary || !oscEnabled) && !sendMidiIfNeeded(for: pad, state: state) { return false }
         if !primary || oscEnabled { sendOscIfNeeded(for: pad, state: state) }
+        return true
     }
 
-    private func sendProgramChangeForPad(_ pad: Pad, program: Int) {
-        guard let midiMapping = pad.midi, let channel = midiMapping.channel else { return }
+    @discardableResult
+    private func sendProgramChangeForPad(_ pad: Pad, program: Int) -> Bool {
+        guard let midiMapping = pad.midi, let channel = midiMapping.channel else { return midiFailure() }
         var bankMsb = midiMapping.bankMsb
         var bankLsb = midiMapping.bankLsb
         var safeProgram = program
@@ -355,12 +384,12 @@ final class MappingStore: ObservableObject {
             }
         }
         logs.add("MIDI program \(safeProgram) ch \(channel)")
-        midi.sendProgramChange(
+        return checkMidi(midi.sendProgramChange(
             channel: channel,
             program: safeProgram,
             bankMsb: bankMsb,
             bankLsb: bankLsb
-        )
+        ))
     }
 
     private func handlePatternBankTap(_ pad: Pad) {
@@ -379,8 +408,7 @@ final class MappingStore: ObservableObject {
 
             if selectedProfileId == "heat", pad.id.hasPrefix("heat_clip_"), padStates[other.id] != true { continue }
 
-            padStates[other.id] = false
-            sendPadOutputs(for: other, state: false)
+            if sendPadOutputs(for: other, state: false) { padStates[other.id] = false }
         }
     }
 
@@ -426,7 +454,7 @@ final class MappingStore: ObservableObject {
     }
 
     private func sendOscIfNeeded(for pad: Pad, state: Bool, queuePolicy: String? = nil) {
-        guard oscEnabled, pad.osc != nil else { return }
+        guard !blockUnverifiedHeat(pad), oscEnabled, pad.osc != nil else { return }
         osc.send(pad: pad, state: state ? "on" : "off", queuePolicy: queuePolicy)
     }
 
@@ -446,7 +474,7 @@ final class MappingStore: ObservableObject {
     }
 
     private func sendOscValueIfNeeded(for pad: Pad, value: Int) {
-        guard oscEnabled, pad.osc != nil else { return }
+        guard !blockUnverifiedHeat(pad), oscEnabled, pad.osc != nil else { return }
         osc.send(pad: pad, value: value)
     }
 
@@ -605,7 +633,7 @@ final class MappingStore: ObservableObject {
         switch midiMapping.type {
         case "cc":
             guard let channel = midiMapping.channel, let cc = midiMapping.cc else { return }
-            midi.sendCC(channel: channel, cc: cc, value: value)
+            _ = checkMidi(midi.sendCC(channel: channel, cc: cc, value: value))
             logs.add("MIDI CC \(cc) ch \(channel) = \(value)")
         case "program":
             sendProgramChangeForPadId(padId, midiMapping: midiMapping, program: value)
@@ -643,7 +671,7 @@ final class MappingStore: ObservableObject {
             bankLsb = nil
             safeProgram = program
         }
-        midi.sendProgramChange(channel: channel, program: safeProgram, bankMsb: bankMsb, bankLsb: bankLsb)
+        _ = checkMidi(midi.sendProgramChange(channel: channel, program: safeProgram, bankMsb: bankMsb, bankLsb: bankLsb))
         logs.add("MIDI Program ch \(channel) = \(safeProgram)")
     }
 }
