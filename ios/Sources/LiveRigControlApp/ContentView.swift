@@ -204,9 +204,11 @@ struct ContentView: View {
                 }
                 .background(AppTheme.background)
                 .navigationTitle("Connections")
+                #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(AppTheme.panel, for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
+                #endif
             }
             .presentationBackground(AppTheme.background)
         }
@@ -215,9 +217,11 @@ struct ContentView: View {
                 LogPanelView(logs: store.logs, maxHeight: nil)
                     .padding()
                     .navigationTitle("Log")
+                    #if os(iOS)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbarBackground(AppTheme.panel, for: .navigationBar)
                     .toolbarBackground(.visible, for: .navigationBar)
+                    #endif
             }
             .background(AppTheme.background)
             .presentationBackground(AppTheme.background)
